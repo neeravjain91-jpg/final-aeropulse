@@ -32,3 +32,10 @@ FINAL_DATASET/ACES/*
 .vercel
 .env*
 models/cmapss_rul_method.joblib
+
+# Packaging, test coverage, and local scratch artifacts
+*.egg-info/
+.coverage
+htmlcov/
+*.log
+*.pkl
