@@ -31,3 +31,19 @@ def test_explicit_degradation_slope_is_used():
     fast = service.predict(_telemetry(), {"degradation_slope": -0.08, "mission_hours": 5.0})
     assert fast["degradation_slope"] == -0.08
     assert slow["degradation_slope"] == -0.02
+
+
+def test_rul_confidence_intervals_p10_p50_p90():
+    """Verify IEEE PHM confidence intervals [p10, p50, p90] across predict and estimate_rul paths."""
+    service = RULService()
+    cases = [
+        service.predict(_telemetry(), {"mission_hours": 5.0}),
+        service.predict(_telemetry(), {"degradation_slope": -0.05, "mission_hours": 5.0}),
+        service.predict({**_telemetry(), "sensor_fault_flag": True}, {"mission_hours": 5.0}),
+        service.estimate_rul(health_index=55.0, context={"elapsed_hours": 10.0}),
+    ]
+    for result in cases:
+        assert result["rul_p10_hours"] <= result["rul_p50_hours"] <= result["rul_p90_hours"]
+        assert result["rul_p50_hours"] == result["rul_hours"]
+        assert result["rul_p10_hours"] == result["rul_lower_hours"]
+        assert result["rul_p90_hours"] == result["rul_upper_hours"]
