@@ -34,6 +34,9 @@ class RULPrediction:
     failure_mode_risk: str
     stress_multiplier: float
     method: str
+    rul_p10_hours: Optional[float] = None
+    rul_p50_hours: Optional[float] = None
+    rul_p90_hours: Optional[float] = None
 
 
 class RULService:
@@ -41,7 +44,8 @@ class RULService:
     Predictive RUL and Prognostic Analytics engine for UAV aero-piston engines.
     
     Provides physics-stress weighted trend extrapolation, calibrated empirical
-    uncertainty bounds, multi-engine TBO awareness, and isolated sensor fault handling.
+    uncertainty bounds ([p10, p50, p90] IEEE PHM intervals), multi-engine TBO
+    awareness, and isolated sensor fault handling.
     """
 
     CRITICAL_HEALTH_THRESHOLD: float = 35.0
@@ -362,17 +366,14 @@ class RULService:
             )
             self._prev_rul = rul_h
 
-        rul_lower = max(0.0, round(rul_h * (1.0 - spread), 2))
-        rul_upper = min(tbo_hours * 1.1, round(rul_h * (1.0 + spread), 2))
+        intervals = self._build_interval_fields(rul_h, spread, tbo_hours)
 
         deg_mode = str(context.get("degradation_mode") or context.get("fault_mode") or context.get("failure_mode") or "unspecified")
         traj_ver = str(context.get("trajectory_version", "v2.0-physics"))
         prov = str(context.get("provenance", "AEROPULSE_SYNTHETIC"))
 
         return {
-            "rul_hours": round(rul_h, 2),
-            "rul_lower_hours": rul_lower,
-            "rul_upper_hours": rul_upper,
+            **intervals,
             "confidence": round(confidence, 2),
             "rul_confidence": round(confidence, 2),
             "degradation_rate_per_hour": deg_rate,
@@ -527,9 +528,7 @@ class RULService:
             spread = 0.25 if sensor_sev < 0.3 else 0.45
             conf = 0.85 if sensor_sev < 0.3 else 0.60
             return {
-                "rul_hours": round(rul_val, 2),
-                "rul_lower_hours": max(0.0, round(rul_val * (1.0 - spread), 2)),
-                "rul_upper_hours": min(tbo_hours * 1.1, round(rul_val * (1.0 + spread), 2)),
+                **self._build_interval_fields(rul_val, spread, tbo_hours),
                 "confidence": conf,
                 "rul_confidence": conf,
                 "health_index_for_rul": round(base_health, 1),
@@ -567,9 +566,28 @@ class RULService:
             res["confidence"] = round(res["confidence"] * 0.70, 2)
             res["rul_confidence"] = res["confidence"]
             cur_rul = float(res["rul_hours"])
-            res["rul_lower_hours"] = max(0.0, round(cur_rul * 0.60, 2))
-            res["rul_upper_hours"] = min(tbo_hours * 1.1, round(cur_rul * 1.40, 2))
+            widened = self._build_interval_fields(cur_rul, 0.40, tbo_hours)
+            res["rul_lower_hours"] = widened["rul_lower_hours"]
+            res["rul_upper_hours"] = widened["rul_upper_hours"]
+            res["rul_p10_hours"] = widened["rul_p10_hours"]
+            res["rul_p50_hours"] = res["rul_hours"]
+            res["rul_p90_hours"] = widened["rul_p90_hours"]
         return res
+
+    @staticmethod
+    def _build_interval_fields(rul_hours: float, spread: float, tbo_hours: float) -> dict[str, float]:
+        """Builds synchronized point estimate and IEEE PHM [p10, p50, p90] interval fields."""
+        p50 = round(rul_hours, 2)
+        p10 = max(0.0, round(rul_hours * (1.0 - spread), 2))
+        p90 = min(tbo_hours * 1.1, round(rul_hours * (1.0 + spread), 2))
+        return {
+            "rul_hours": p50,
+            "rul_lower_hours": p10,
+            "rul_upper_hours": p90,
+            "rul_p10_hours": p10,
+            "rul_p50_hours": p50,
+            "rul_p90_hours": p90,
+        }
 
 
     @staticmethod
