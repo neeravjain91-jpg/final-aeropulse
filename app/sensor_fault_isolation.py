@@ -33,6 +33,8 @@ from collections import deque
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from .engine_config import resolve_canonical_engine_id
+
 
 # =============================================================================
 # 1. FAULT TAXONOMY & ENUMS
@@ -441,11 +443,69 @@ THRESHOLD_REGISTRY: Dict[str, Dict[str, ThresholdRecord]] = {
             justification="Reduced-order 6-cylinder opposed vibration baseline (synthetic only)",
         ),
     },
+    "Generic-Inline4-AeroDiesel": {
+        "Engine_RPM": ThresholdRecord("Engine_RPM", "Generic-Inline4-AeroDiesel", 900.0, 3880.0, 600.0, 4200.0, 800.0, "RPM", ThresholdProvenance.C_MODEL_DERIVED, "Austin Ch 6.5.1: 2.0L Inline-4 AeroDiesel idle 900, max 3880 RPM"),
+        "MAP_Injector": ThresholdRecord("MAP_Injector", "Generic-Inline4-AeroDiesel", 18.0, 45.0, 12.0, 52.0, 20.0, "inHg", ThresholdProvenance.C_MODEL_DERIVED, "Turbocharged diesel intake manifold boost"),
+        "CHT": ThresholdRecord("CHT", "Generic-Inline4-AeroDiesel", 140.0, 220.0, 32.0, 240.0, 5.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Liquid-cooled diesel cylinder head thermal ceiling"),
+        "Oil_Pressure": ThresholdRecord("Oil_Pressure", "Generic-Inline4-AeroDiesel", 35.0, 75.0, 15.0, 105.0, 25.0, "psi", ThresholdProvenance.C_MODEL_DERIVED, "Heavy-duty diesel wet sump oil circuit"),
+        "Oil_Temp": ThresholdRecord("Oil_Temp", "Generic-Inline4-AeroDiesel", 130.0, 230.0, 32.0, 250.0, 1.5, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Diesel engine oil operating limits"),
+        "EFI_Water_Temp": ThresholdRecord("EFI_Water_Temp", "Generic-Inline4-AeroDiesel", 140.0, 215.0, 32.0, 235.0, 3.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Liquid cooling loop operating bounds"),
+        "Fuel_Flow": ThresholdRecord("Fuel_Flow", "Generic-Inline4-AeroDiesel", 4.0, 42.0, 0.0, 55.0, 15.0, "L/h", ThresholdProvenance.C_MODEL_DERIVED, "Jet-A1 common-rail fuel consumption"),
+        "EGT1": ThresholdRecord("EGT1", "Generic-Inline4-AeroDiesel", 1000.0, 1400.0, 350.0, 1500.0, 40.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Compression-ignition exhaust gas temperature limits"),
+        "Battery_Voltage": ThresholdRecord("Battery_Voltage", "Generic-Inline4-AeroDiesel", 24.0, 29.5, 18.0, 33.0, 4.0, "V", ThresholdProvenance.B_EMPIRICAL, "28V DC standard electrical bus"),
+        "Battery_Current": ThresholdRecord("Battery_Current", "Generic-Inline4-AeroDiesel", -10.0, 50.0, -60.0, 90.0, 35.0, "A", ThresholdProvenance.B_EMPIRICAL, "28V 60A engine driven alternator"),
+        "Alternator_Temp": ThresholdRecord("Alternator_Temp", "Generic-Inline4-AeroDiesel", 80.0, 230.0, 32.0, 270.0, 2.5, "deg_F", ThresholdProvenance.D_HEURISTIC, "Alternator casing thermal limit"),
+        "Vibration": ThresholdRecord("Vibration", "Generic-Inline4-AeroDiesel", 0.3, 4.5, 0.01, 16.0, 10.0, "g", ThresholdProvenance.C_MODEL_DERIVED, "Inline-4 4-stroke mechanical baseline"),
+    },
+    "Generic-2Stroke-Twin-50HP": {
+        "Engine_RPM": ThresholdRecord("Engine_RPM", "Generic-2Stroke-Twin-50HP", 1800.0, 7200.0, 1200.0, 7600.0, 1800.0, "RPM", ThresholdProvenance.C_MODEL_DERIVED, "Small UAV 2-stroke opposed-twin operating range"),
+        "MAP_Injector": ThresholdRecord("MAP_Injector", "Generic-2Stroke-Twin-50HP", 15.0, 30.0, 10.0, 35.0, 15.0, "inHg", ThresholdProvenance.C_MODEL_DERIVED, "Naturally aspirated intake pressure"),
+        "CHT": ThresholdRecord("CHT", "Generic-2Stroke-Twin-50HP", 200.0, 380.0, 32.0, 420.0, 10.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Air-cooled 2-stroke cylinder head limit"),
+        "Oil_Pressure": ThresholdRecord("Oil_Pressure", "Generic-2Stroke-Twin-50HP", 0.0, 0.0, 0.0, 0.0, 0.0, "psi", ThresholdProvenance.C_MODEL_DERIVED, "Pre-mix fuel-oil lubrication (no pressure sensor)"),
+        "Oil_Temp": ThresholdRecord("Oil_Temp", "Generic-2Stroke-Twin-50HP", 100.0, 220.0, 32.0, 240.0, 2.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Crankcase surface thermal limit"),
+        "EFI_Water_Temp": ThresholdRecord("EFI_Water_Temp", "Generic-2Stroke-Twin-50HP", 100.0, 220.0, 32.0, 240.0, 3.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Cylinder wall temperature proxy"),
+        "Fuel_Flow": ThresholdRecord("Fuel_Flow", "Generic-2Stroke-Twin-50HP", 3.0, 30.0, 0.0, 40.0, 12.0, "L/h", ThresholdProvenance.C_MODEL_DERIVED, "2-stroke fuel consumption"),
+        "EGT1": ThresholdRecord("EGT1", "Generic-2Stroke-Twin-50HP", 1000.0, 1350.0, 300.0, 1450.0, 45.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "2-stroke exhaust gas temperature"),
+        "Battery_Voltage": ThresholdRecord("Battery_Voltage", "Generic-2Stroke-Twin-50HP", 12.0, 14.8, 9.0, 16.5, 4.0, "V", ThresholdProvenance.B_EMPIRICAL, "14V DC light UAV electrical bus"),
+        "Battery_Current": ThresholdRecord("Battery_Current", "Generic-2Stroke-Twin-50HP", -5.0, 30.0, -30.0, 50.0, 25.0, "A", ThresholdProvenance.B_EMPIRICAL, "14V 25A alternator baseline"),
+        "Alternator_Temp": ThresholdRecord("Alternator_Temp", "Generic-2Stroke-Twin-50HP", 70.0, 210.0, 32.0, 250.0, 2.5, "deg_F", ThresholdProvenance.D_HEURISTIC, "Small alternator thermal ceiling"),
+        "Vibration": ThresholdRecord("Vibration", "Generic-2Stroke-Twin-50HP", 0.5, 6.0, 0.01, 18.0, 12.0, "g", ThresholdProvenance.C_MODEL_DERIVED, "2-stroke twin reciprocating vibration baseline"),
+    },
+    "Generic-Rotary-Wankel-40HP": {
+        "Engine_RPM": ThresholdRecord("Engine_RPM", "Generic-Rotary-Wankel-40HP", 2000.0, 7500.0, 1500.0, 8000.0, 2000.0, "RPM", ThresholdProvenance.C_MODEL_DERIVED, "Wankel rotary high-RPM envelope"),
+        "MAP_Injector": ThresholdRecord("MAP_Injector", "Generic-Rotary-Wankel-40HP", 15.0, 30.0, 10.0, 35.0, 15.0, "inHg", ThresholdProvenance.C_MODEL_DERIVED, "Naturally aspirated rotary intake"),
+        "CHT": ThresholdRecord("CHT", "Generic-Rotary-Wankel-40HP", 150.0, 240.0, 32.0, 265.0, 6.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Trochoid housing temperature limit"),
+        "Oil_Pressure": ThresholdRecord("Oil_Pressure", "Generic-Rotary-Wankel-40HP", 15.0, 60.0, 8.0, 80.0, 20.0, "psi", ThresholdProvenance.C_MODEL_DERIVED, "Metered oil injection system pressure"),
+        "Oil_Temp": ThresholdRecord("Oil_Temp", "Generic-Rotary-Wankel-40HP", 120.0, 220.0, 32.0, 245.0, 2.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Rotor oil cooling temperature"),
+        "EFI_Water_Temp": ThresholdRecord("EFI_Water_Temp", "Generic-Rotary-Wankel-40HP", 140.0, 210.0, 32.0, 230.0, 3.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Liquid-cooled trochoid jacket temperature"),
+        "Fuel_Flow": ThresholdRecord("Fuel_Flow", "Generic-Rotary-Wankel-40HP", 3.0, 26.0, 0.0, 35.0, 12.0, "L/h", ThresholdProvenance.C_MODEL_DERIVED, "Wankel rotary fuel consumption"),
+        "EGT1": ThresholdRecord("EGT1", "Generic-Rotary-Wankel-40HP", 1200.0, 1600.0, 400.0, 1700.0, 45.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Rotary exhaust port temperature"),
+        "Battery_Voltage": ThresholdRecord("Battery_Voltage", "Generic-Rotary-Wankel-40HP", 12.0, 14.8, 9.0, 16.5, 4.0, "V", ThresholdProvenance.B_EMPIRICAL, "14V DC UAV electrical bus"),
+        "Battery_Current": ThresholdRecord("Battery_Current", "Generic-Rotary-Wankel-40HP", -5.0, 30.0, -30.0, 50.0, 25.0, "A", ThresholdProvenance.B_EMPIRICAL, "14V 30A alternator baseline"),
+        "Alternator_Temp": ThresholdRecord("Alternator_Temp", "Generic-Rotary-Wankel-40HP", 70.0, 210.0, 32.0, 250.0, 2.5, "deg_F", ThresholdProvenance.D_HEURISTIC, "Alternator casing thermal limit"),
+        "Vibration": ThresholdRecord("Vibration", "Generic-Rotary-Wankel-40HP", 0.1, 2.5, 0.01, 10.0, 8.0, "g", ThresholdProvenance.C_MODEL_DERIVED, "Smooth rotary kinematics baseline"),
+    },
+    "AeroPiston-4C-1.35L": {
+        "Engine_RPM": ThresholdRecord("Engine_RPM", "AeroPiston-4C-1.35L", 1400.0, 5800.0, 800.0, 6000.0, 1200.0, "RPM", ThresholdProvenance.C_MODEL_DERIVED, "AeroPiston 4C standard operating range"),
+        "MAP_Injector": ThresholdRecord("MAP_Injector", "AeroPiston-4C-1.35L", 15.0, 38.0, 10.0, 45.0, 18.0, "inHg", ThresholdProvenance.C_MODEL_DERIVED, "Manifold pressure limits"),
+        "CHT": ThresholdRecord("CHT", "AeroPiston-4C-1.35L", 140.0, 250.0, 32.0, 275.0, 6.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Cylinder head operating temperature"),
+        "Oil_Pressure": ThresholdRecord("Oil_Pressure", "AeroPiston-4C-1.35L", 29.0, 72.5, 11.6, 101.5, 25.0, "psi", ThresholdProvenance.C_MODEL_DERIVED, "Dry sump oil pressure"),
+        "Oil_Temp": ThresholdRecord("Oil_Temp", "AeroPiston-4C-1.35L", 120.0, 230.0, 32.0, 266.0, 1.5, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Oil temperature limits"),
+        "EFI_Water_Temp": ThresholdRecord("EFI_Water_Temp", "AeroPiston-4C-1.35L", 140.0, 220.0, 32.0, 240.0, 3.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Coolant loop limits"),
+        "Fuel_Flow": ThresholdRecord("Fuel_Flow", "AeroPiston-4C-1.35L", 5.0, 38.0, 0.0, 50.0, 12.0, "L/h", ThresholdProvenance.C_MODEL_DERIVED, "Fuel flow consumption bounds"),
+        "EGT1": ThresholdRecord("EGT1", "AeroPiston-4C-1.35L", 1150.0, 1550.0, 400.0, 1650.0, 45.0, "deg_F", ThresholdProvenance.C_MODEL_DERIVED, "Exhaust gas temperature bounds"),
+        "Battery_Voltage": ThresholdRecord("Battery_Voltage", "AeroPiston-4C-1.35L", 24.0, 29.5, 18.0, 33.0, 4.0, "V", ThresholdProvenance.B_EMPIRICAL, "28V DC standard electrical bus"),
+        "Battery_Current": ThresholdRecord("Battery_Current", "AeroPiston-4C-1.35L", -10.0, 50.0, -60.0, 90.0, 35.0, "A", ThresholdProvenance.B_EMPIRICAL, "28V alternator current"),
+        "Alternator_Temp": ThresholdRecord("Alternator_Temp", "AeroPiston-4C-1.35L", 80.0, 230.0, 32.0, 270.0, 2.5, "deg_F", ThresholdProvenance.D_HEURISTIC, "Alternator casing thermal ceiling"),
+        "Vibration": ThresholdRecord("Vibration", "AeroPiston-4C-1.35L", 0.3, 4.0, 0.01, 14.0, 10.0, "g", ThresholdProvenance.C_MODEL_DERIVED, "4-cylinder opposed vibration baseline"),
+    },
 }
 
 # Alias mapping
 THRESHOLD_REGISTRY["Rotax_914"] = THRESHOLD_REGISTRY["Rotax-914-Turbo-115HP"]
+THRESHOLD_REGISTRY["ROTAX_914_F_TWIN_01"] = THRESHOLD_REGISTRY["Rotax-914-Turbo-115HP"]
 THRESHOLD_REGISTRY["Continental_TSIO_360"] = THRESHOLD_REGISTRY["Continental-TSIO-360-MB"]
+THRESHOLD_REGISTRY["TSIO_360_MB_ACES_01"] = THRESHOLD_REGISTRY["Continental-TSIO-360-MB"]
 
 
 # =============================================================================
@@ -705,6 +765,35 @@ class DependencyAwareVirtualSensors:
       to declare another sensor healthy using corrupted inputs!
     """
 
+    _OIL_PRESSURE_PARAMS: Dict[str, Optional[Tuple[float, float, float]]] = {
+        "Continental-TSIO-360-MB": (55.0, 1800.0, 175.0),
+        "Generic-Inline4-AeroDiesel": (70.0, 1800.0, 180.0),
+        "Generic-Rotary-Wankel-40HP": (50.0, 2500.0, 170.0),
+        "Generic-2Stroke-Twin-50HP": None,
+        "Rotax-914-Turbo-115HP": (65.0, 2200.0, 190.0),
+        "AeroPiston-4C-1.35L": (65.0, 2200.0, 190.0),
+    }
+    _FUEL_FLOW_PARAMS: Dict[str, Tuple[float, float, float]] = {
+        "Continental-TSIO-360-MB": (75.0, 2700.0, 38.0),
+        "Generic-Inline4-AeroDiesel": (42.0, 2800.0, 42.0),
+        "Generic-2Stroke-Twin-50HP": (30.0, 6500.0, 29.0),
+        "Generic-Rotary-Wankel-40HP": (26.0, 6000.0, 29.0),
+        "Rotax-914-Turbo-115HP": (38.0, 5800.0, 39.0),
+        "AeroPiston-4C-1.35L": (38.0, 5800.0, 38.0),
+    }
+    _CHT_PARAMS: Dict[str, Tuple[float, float, float, float]] = {
+        "Continental-TSIO-360-MB": (250.0, 160.0, 2700.0, 38.0),
+        "Generic-Inline4-AeroDiesel": (150.0, 70.0, 2800.0, 42.0),
+        "Generic-2Stroke-Twin-50HP": (210.0, 160.0, 6500.0, 29.0),
+        "Generic-Rotary-Wankel-40HP": (155.0, 80.0, 6000.0, 29.0),
+        "Rotax-914-Turbo-115HP": (160.0, 85.0, 5800.0, 39.0),
+        "AeroPiston-4C-1.35L": (160.0, 85.0, 5800.0, 38.0),
+    }
+    _BUS_VOLTAGE_PARAMS: Dict[str, Tuple[float, float, float]] = {
+        "Generic-2Stroke-Twin-50HP": (13.8, 12.0, 14.8),
+        "Generic-Rotary-Wankel-40HP": (13.8, 12.0, 14.8),
+    }
+
     @classmethod
     def estimate_oil_pressure(
         cls,
@@ -723,16 +812,11 @@ class DependencyAwareVirtualSensors:
         if oil_temp_trust < 60.0:
             return None, "DEPENDENCY_UNTRUSTED: Oil_Temp is untrusted"
 
-        if "continental" in profile.lower() or "360" in profile.lower():
-            # Continental TSIO-360
-            p_relief = 55.0
-            rpm_knee = 1800.0
-            t_ref = 175.0
-        else:
-            # Rotax 914
-            p_relief = 65.0
-            rpm_knee = 2200.0
-            t_ref = 190.0
+        canonical = resolve_canonical_engine_id(profile)
+        params = cls._OIL_PRESSURE_PARAMS.get(canonical, (65.0, 2200.0, 190.0))
+        if params is None:
+            return None, "NOT_APPLICABLE: 2-stroke pre-mix lubrication has no oil pressure sensor"
+        p_relief, rpm_knee, t_ref = params
 
         rpm_factor = math.tanh(max(0.0, rpm) / rpm_knee)
         temp_factor = max(0.6, min(1.3, 1.0 - 0.0018 * (oil_temp - t_ref)))
@@ -757,16 +841,10 @@ class DependencyAwareVirtualSensors:
         if map_trust < 60.0:
             return None, "DEPENDENCY_UNTRUSTED: MAP_Injector is untrusted"
 
-        if "continental" in profile.lower() or "360" in profile.lower():
-            # Continental TSIO-360: up to 75 L/h at rated power (2700 RPM, 38 inHg)
-            ff_max = 75.0
-            rpm_ratio = max(0.0, rpm / 2700.0)
-            map_ratio = max(0.0, map_inhg / 38.0)
-        else:
-            # Rotax 914: up to 38 L/h at takeoff (5800 RPM, 39 inHg)
-            ff_max = 38.0
-            rpm_ratio = max(0.0, rpm / 5800.0)
-            map_ratio = max(0.0, map_inhg / 39.0)
+        canonical = resolve_canonical_engine_id(profile)
+        ff_max, rpm_nom, map_nom = cls._FUEL_FLOW_PARAMS.get(canonical, (38.0, 5800.0, 39.0))
+        rpm_ratio = max(0.0, rpm / rpm_nom)
+        map_ratio = max(0.0, map_inhg / map_nom)
 
         est_ff = max(2.0, ff_max * (0.15 + 0.85 * rpm_ratio * map_ratio))
         return round(est_ff, 1), "VALID"
@@ -789,16 +867,9 @@ class DependencyAwareVirtualSensors:
         if map_trust < 60.0:
             return None, "DEPENDENCY_UNTRUSTED: MAP_Injector is untrusted"
 
-        if "continental" in profile.lower() or "360" in profile.lower():
-            # Air-cooled Continental heads run 300 - 420 °F
-            t_base = 250.0
-            delta_t = 160.0
-            load = (rpm / 2700.0) * (map_inhg / 38.0)
-        else:
-            # Liquid-cooled Rotax heads run 160 - 240 °F
-            t_base = 160.0
-            delta_t = 85.0
-            load = (rpm / 5800.0) * (map_inhg / 39.0)
+        canonical = resolve_canonical_engine_id(profile)
+        t_base, delta_t, rpm_nom, map_nom = cls._CHT_PARAMS.get(canonical, (160.0, 85.0, 5800.0, 39.0))
+        load = (rpm / rpm_nom) * (map_inhg / map_nom)
 
         est_cht = t_base + delta_t * max(0.1, min(1.2, load))
         return round(est_cht, 1), "VALID"
@@ -808,16 +879,19 @@ class DependencyAwareVirtualSensors:
         cls,
         current: float,
         current_trust: float,
+        profile: str = "Rotax-914-Turbo-115HP",
     ) -> Tuple[Optional[float], str]:
         """
-        Regulated 28V DC bus estimate:
-        V_bus ~ 27.8 - R_bus * I_draw
+        Regulated DC bus estimate (28V nominal or 14V light-UAV nominal):
+        V_bus ~ V_nom - R_bus * I_draw
         """
         if current_trust < 60.0:
             return None, "DEPENDENCY_UNTRUSTED: Battery_Current is untrusted"
+        canonical = resolve_canonical_engine_id(profile)
+        v_nom, v_min, v_max = cls._BUS_VOLTAGE_PARAMS.get(canonical, (28.0, 24.0, 30.0))
         r_bus = 0.015  # 15 mOhm internal resistance
-        est_v = 28.0 - r_bus * current
-        return round(max(24.0, min(30.0, est_v)), 2), "VALID"
+        est_v = v_nom - r_bus * current
+        return round(max(v_min, min(v_max, est_v)), 2), "VALID"
 
 
 # =============================================================================
@@ -893,7 +967,8 @@ class SensorFaultIsolationEngine:
 
         # 1. Resolve engine profile and operating phase
         engine_id = str(context.get("engine_id") or telemetry.get("engine_id") or self.default_profile)
-        profile_key = "Continental-TSIO-360-MB" if ("continental" in engine_id.lower() or "360" in engine_id.lower()) else "Rotax-914-Turbo-115HP"
+        canonical = resolve_canonical_engine_id(engine_id)
+        profile_key = canonical if canonical in THRESHOLD_REGISTRY else "Rotax-914-Turbo-115HP"
         operating_phase = str(telemetry.get("Operating_State") or context.get("mission_phase") or "CRUISE").upper()
         rapid_throttle = bool(context.get("rapid_throttle", False) or telemetry.get("rapid_throttle", False))
 
@@ -1161,6 +1236,7 @@ class SensorFaultIsolationEngine:
         v_v, v_status = DependencyAwareVirtualSensors.estimate_battery_voltage(
             current=curr_val or 0.0,
             current_trust=curr_trust,
+            profile=profile_key,
         )
         if v_v is not None:
             virtual_estimates["Battery_Voltage"] = v_v
@@ -1265,8 +1341,8 @@ class SensorFaultIsolationEngine:
                     failure_interpretation="Nominal thermal coupling",
                 ))
 
-        # Rule 4: Oil Pressure vs RPM Mechanical Drive
-        if rpm_val is not None and "Oil_Pressure" in telemetry:
+        # Rule 4: Oil Pressure vs RPM Mechanical Drive (skip for pre-mix 2-stroke engines)
+        if profile_key != "Generic-2Stroke-Twin-50HP" and rpm_val is not None and "Oil_Pressure" in telemetry:
             f_rpm = rpm_val
             f_op = _safe_float(telemetry.get("Oil_Pressure"), 0.0) or 0.0
             if f_rpm > 2000.0 and f_op < 10.0:
@@ -1289,10 +1365,13 @@ class SensorFaultIsolationEngine:
 
         # Rule 5: DC Bus Voltage vs Battery Current
         if "Battery_Voltage" in telemetry and "Battery_Current" in telemetry:
-            f_v = _safe_float(telemetry.get("Battery_Voltage"), 28.0) or 28.0
+            v_spec = spec_dict.get("Battery_Voltage")
+            low_bus_threshold = (v_spec.nominal_min - 1.0) if v_spec else 23.0
+            default_v = v_spec.nominal_max if v_spec else 28.0
+            f_v = _safe_float(telemetry.get("Battery_Voltage"), default_v) or default_v
             f_i = _safe_float(telemetry.get("Battery_Current"), 0.0) or 0.0
-            # If voltage drops significantly (<23.0V) without substantial discharge current (f_i < -5A), voltage transducer is suspect
-            if f_v < 23.0 and f_i >= 0.0:
+            # If voltage drops significantly below bus minimum without substantial discharge current, transducer is suspect
+            if f_v < low_bus_threshold and f_i >= 0.0:
                 if "Battery_Voltage" in assessments:
                     assessments["Battery_Voltage"].trust_score = min(assessments["Battery_Voltage"].trust_score, 30.0)
                     assessments["Battery_Voltage"].status = "SUSPECT"
