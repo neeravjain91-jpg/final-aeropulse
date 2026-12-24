@@ -80,18 +80,43 @@ class ReducedOrderPistonEngine:
 
     @staticmethod
     def _isa_atmosphere(altitude_ft: float, ambient_c: float) -> tuple[float, float, float]:
-        """Calculates ISA atmosphere parameters: (ambient_temp_k, pressure_kpa, density_ratio_sigma)."""
+        """Calculates standard atmospheric parameters using a 2-layer ISA model.
+
+        Covers:
+          1. Troposphere (0 <= h <= 11,000 m): linear temperature lapse rate (-6.5 K/km).
+          2. Lower Stratosphere (11,000 m < h <= 20,000 m): isothermal layer
+             with exponential barometric pressure decay.
+
+        Returns:
+          (ambient_temp_k, ambient_pressure_kpa, air_density_ratio_sigma)
+        """
         alt_m = max(0.0, float(altitude_ft)) * 0.3048
         t_sea_level_k = ambient_c + 273.15
         p_sea_level_pa = 101325.0
         lapse_rate = 0.0065
         r_air = 287.058
         g = 9.80665
+        exp_factor = g / (r_air * lapse_rate)
 
-        t_actual_k = max(216.65, t_sea_level_k - lapse_rate * alt_m)
-        p_pa = p_sea_level_pa * math.pow(max(0.05, 1.0 - (lapse_rate * alt_m) / max(200.0, t_sea_level_k)), (g / (r_air * lapse_rate)))
-        rho = p_pa / (r_air * t_actual_k)
-        sigma = max(0.55, min(1.15, rho / 1.225))
+        if alt_m <= 11000.0:
+            t_actual_k = t_sea_level_k - lapse_rate * alt_m
+            p_pa = p_sea_level_pa * math.pow(
+                max(0.01, 1.0 - (lapse_rate * alt_m) / max(200.0, t_sea_level_k)),
+                exp_factor,
+            )
+        else:
+            t_tropopause_k = t_sea_level_k - lapse_rate * 11000.0
+            p_tropopause_pa = p_sea_level_pa * math.pow(
+                max(0.01, 1.0 - (lapse_rate * 11000.0) / max(200.0, t_sea_level_k)),
+                exp_factor,
+            )
+            t_actual_k = t_tropopause_k
+            p_pa = p_tropopause_pa * math.exp(
+                -(g * (alt_m - 11000.0)) / (r_air * max(100.0, t_tropopause_k))
+            )
+
+        rho = p_pa / (r_air * max(100.0, t_actual_k))
+        sigma = max(0.05, min(1.15, rho / 1.225))
         return t_actual_k, p_pa / 1000.0, sigma
 
     def estimate_state(self, inputs: EngineInputs) -> EngineState:
@@ -105,7 +130,11 @@ class ReducedOrderPistonEngine:
         t_amb_k, p_amb_kpa, sigma = self._isa_atmosphere(altitude_ft, ambient_c)
 
         # 1. Intake Manifold Pressure & Volumetric Efficiency
-        map_kpa = 101.325 * (0.35 + 0.65 * throttle) * (0.60 + 0.40 * sigma)
+        # Compression-ignition (Diesel) does not throttle air intake; Otto engines throttle via butterfly valve.
+        if self.cycle == "diesel":
+            map_kpa = 101.325 * (0.80 + 0.35 * throttle) * (0.60 + 0.40 * sigma)
+        else:
+            map_kpa = 101.325 * (0.35 + 0.65 * throttle) * (0.60 + 0.40 * sigma)
         map_kpa = max(28.0, map_kpa)
 
         rpm_ratio = rpm / self.NOMINAL_RPM
@@ -127,8 +156,26 @@ class ReducedOrderPistonEngine:
         misfire_penalty = max(0.0, 1.0 - float(inputs.misfire_fraction))
         combustion_heat_kw = (fuel_mass_flow_g_s * 1e-3) * (self.fuel_lhv_mj_kg * 1000.0) * misfire_penalty
 
-        thermal_eff = 0.32 * (1.0 - math.pow(1.0 / self.COMPRESSION_RATIO, self.gamma - 1.0) / 0.58)
-        thermal_eff = max(0.24, min(0.38, thermal_eff * (0.85 + 0.15 * throttle)))
+        # Thermodynamic cycle thermal efficiency calculation
+        if self.cycle == "diesel":
+            # Diesel Air-Standard Cycle with cut-off ratio r_co
+            r_c = max(12.0, self.COMPRESSION_RATIO)
+            r_co = 1.15 + 0.85 * throttle
+            diesel_factor = (math.pow(r_co, self.gamma) - 1.0) / max(1e-4, self.gamma * (r_co - 1.0))
+            ideal_diesel = 1.0 - (1.0 / math.pow(r_c, self.gamma - 1.0)) * diesel_factor
+            thermal_eff = max(0.32, min(0.46, 0.62 * ideal_diesel))
+        elif self.cycle == "2-stroke":
+            # 2-Stroke scavenging and trapping losses
+            ideal_otto = 1.0 - math.pow(1.0 / max(1.1, self.COMPRESSION_RATIO), self.gamma - 1.0)
+            thermal_eff = max(0.19, min(0.28, 0.45 * ideal_otto * (0.85 + 0.15 * throttle)))
+        elif self.cycle == "rotary":
+            # Wankel elongated combustion chamber crevice and seal leakage
+            ideal_otto = 1.0 - math.pow(1.0 / max(1.1, self.COMPRESSION_RATIO), self.gamma - 1.0)
+            thermal_eff = max(0.22, min(0.31, 0.52 * ideal_otto * (0.85 + 0.15 * throttle)))
+        else:
+            # 4-Stroke Spark-Ignition Otto Cycle
+            ideal_otto = 1.0 - math.pow(1.0 / max(1.1, self.COMPRESSION_RATIO), self.gamma - 1.0)
+            thermal_eff = max(0.24, min(0.38, 0.65 * ideal_otto * (0.85 + 0.15 * throttle)))
 
         cycle_power_multiplier = 1.15 if self.cycle in ["2-stroke", "diesel"] else 1.0
         indicated_power_kw = self.BASE_POWER_KW * air_mass_flow_index * 1.12 * cycle_power_multiplier * misfire_penalty
@@ -207,7 +254,8 @@ class ReducedOrderPistonEngine:
         alternator_temp_f = (48.0 + 26.0 * (battery_current / 35.0) + 0.6 * ambient_c) * 1.8 + 32.0
 
         misfire_vib = 1.65 * float(inputs.misfire_fraction)
-        vibration_g = 0.85 + 0.75 * math.pow(rpm / self.NOMINAL_RPM, 2.0) + 0.45 * (load - 0.5) + misfire_vib
+        cycle_vib_mult = 0.65 if self.cycle == "rotary" else (1.20 if self.cycle == "2-stroke" else 1.0)
+        vibration_g = (0.85 + 0.75 * math.pow(rpm / self.NOMINAL_RPM, 2.0) + 0.45 * (load - 0.5) + misfire_vib) * cycle_vib_mult
 
         return {
             "Engine_RPM": round(rpm, 1),
