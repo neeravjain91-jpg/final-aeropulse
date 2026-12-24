@@ -554,8 +554,8 @@ def test_zero_target_leakage_audit():
     """Validates that prohibited target/ground-truth fields are absent from sensor isolation features."""
     for prohibited in PROHIBITED_PREDICTOR_FIELDS:
         assert prohibited not in SensorFaultIsolationEngine.CORE_CHANNELS
-        assert prohibited not in THRESHOLD_REGISTRY["Rotax-914-Turbo-115HP"]
-        assert prohibited not in THRESHOLD_REGISTRY["Continental-TSIO-360-MB"]
+        for profile_thresholds in THRESHOLD_REGISTRY.values():
+            assert prohibited not in profile_thresholds
 
 
 # =============================================================================
@@ -577,3 +577,63 @@ def test_assess_sensor_health_backward_compatibility(nominal_rotax_telemetry, no
     assert "engine_vs_sensor_verdict" in res
     assert isinstance(res["sensors"], list)
     assert isinstance(res["channels"], list)
+
+
+# =============================================================================
+# 16. CANONICAL MULTI-ENGINE PROFILE & ALIAS RESOLUTION
+# =============================================================================
+
+@pytest.mark.parametrize(
+    "raw_id,expected_profile",
+    [
+        ("Rotax-914-Turbo-115HP", "Rotax-914-Turbo-115HP"),
+        ("ROTAX_914_F_TWIN_01", "Rotax-914-Turbo-115HP"),
+        ("Continental-TSIO-360-MB", "Continental-TSIO-360-MB"),
+        ("TSIO_360_MB_ACES_01", "Continental-TSIO-360-MB"),
+        ("aces_engine", "Continental-TSIO-360-MB"),
+        ("Generic-Inline4-AeroDiesel", "Generic-Inline4-AeroDiesel"),
+        ("Generic-2Stroke-Twin-50HP", "Generic-2Stroke-Twin-50HP"),
+        ("Generic-Rotary-Wankel-40HP", "Generic-Rotary-Wankel-40HP"),
+        ("AeroPiston-4C-1.35L", "AeroPiston-4C-1.35L"),
+    ],
+)
+def test_canonical_engine_profile_resolution(engine, nominal_rotax_telemetry, raw_id, expected_profile):
+    """All canonical engine profiles and aliases resolve cleanly in THRESHOLD_REGISTRY."""
+    assert expected_profile in THRESHOLD_REGISTRY
+    telem = dict(nominal_rotax_telemetry)
+    telem["Engine_RPM"] = 2600.0 if expected_profile in ("Continental-TSIO-360-MB", "Generic-Inline4-AeroDiesel") else 4650.0
+    if expected_profile in ("Generic-2Stroke-Twin-50HP", "Generic-Rotary-Wankel-40HP"):
+        telem["Battery_Voltage"] = 13.8
+    if expected_profile == "Generic-2Stroke-Twin-50HP":
+        telem["Oil_Pressure"] = 0.0
+    res = engine.analyze(telem, context={"engine_id": raw_id})
+    assert res.engine_profile == expected_profile
+    assert res.verdict == EngineAttributionVerdict.NOMINAL
+    assert len(res.suspect_sensors) == 0
+
+
+def test_virtual_sensors_respect_canonical_aliases_and_2stroke_premix():
+    """Virtual sensors route ACES/TSIO aliases to Continental bounds and skip pre-mix 2-stroke oil pressure."""
+    ff_aces, status_aces = DependencyAwareVirtualSensors.estimate_fuel_flow(
+        rpm=2700.0, map_inhg=38.0, rpm_trust=100.0, map_trust=100.0, profile="aces_engine"
+    )
+    assert status_aces == "VALID"
+    assert ff_aces is not None and ff_aces >= 65.0
+
+    cht_alias, cht_status = DependencyAwareVirtualSensors.estimate_cht(
+        rpm=2700.0, map_inhg=38.0, rpm_trust=100.0, map_trust=100.0, profile="TSIO_360_MB_ACES_01"
+    )
+    assert cht_status == "VALID"
+    assert cht_alias is not None and cht_alias >= 350.0
+
+    op_2s, status_2s = DependencyAwareVirtualSensors.estimate_oil_pressure(
+        rpm=6500.0, oil_temp=170.0, rpm_trust=100.0, oil_temp_trust=100.0, profile="Generic-2Stroke-Twin-50HP"
+    )
+    assert op_2s is None
+    assert status_2s.startswith("NOT_APPLICABLE")
+
+    v_14, status_14 = DependencyAwareVirtualSensors.estimate_battery_voltage(
+        current=10.0, current_trust=100.0, profile="Generic-2Stroke-Twin-50HP"
+    )
+    assert status_14 == "VALID"
+    assert v_14 is not None and 12.0 <= v_14 <= 14.8
